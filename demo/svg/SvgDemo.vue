@@ -23,6 +23,7 @@ const stroke = ref("#7962b5");
 const fill = ref("#eee7fb");
 const filled = ref(false);
 const showValues = ref(true);
+const expandInlineRolls = ref(false);
 const showDescriptions = ref(true);
 const showDiceLabels = ref(true);
 const showVariableLabels = ref(true);
@@ -74,6 +75,7 @@ const presenter = computed(
       fill: fill.value,
       filled: filled.value,
       showValues: showValues.value,
+      expandInlineRolls: expandInlineRolls.value,
       showDescriptions: showDescriptions.value,
       showDiceLabels: showDiceLabels.value,
       showVariableLabels: showVariableLabels.value,
@@ -155,6 +157,7 @@ const modifierLegend = [
   },
   { flag: "min", label: "Minimum", detail: "Raised to the specified minimum." },
   { flag: "max", label: "Maximum", detail: "Capped at the specified maximum." },
+  { flag: "map", label: "Map", detail: "Transformed by a mapping expression." },
   {
     flag: "target-success",
     label: "Success",
@@ -235,6 +238,10 @@ const modifierLegend = [
       <label>Fill colour <input v-model="fill" type="color" /></label>
       <label><input v-model="filled" type="checkbox" /> Fill dice</label>
       <label><input v-model="showValues" type="checkbox" /> Show values</label>
+      <label>
+        <input v-model="expandInlineRolls" type="checkbox" /> Expand inline
+        rolls
+      </label>
       <label
         ><input v-model="showDescriptions" type="checkbox" /> Show
         descriptions</label

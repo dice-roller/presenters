@@ -9,6 +9,7 @@ export type ModifierIcon =
   | "unique"
   | "min"
   | "max"
+  | "map"
   | "target-success"
   | "target-failure"
   | "critical-success"
@@ -62,6 +63,11 @@ const definitions: Record<
     title: "Capped at the maximum",
     colour: "#997012",
     body: '<path d="M6 5h20M16 9v18m-6-6 6 6 6-6"/>',
+  },
+  map: {
+    title: "Mapped result",
+    colour: "#316eac",
+    body: '<path d="M5 8v16M5 16h23m-7-7 7 7-7 7"/>',
   },
   "target-success": {
     title: "Target success",

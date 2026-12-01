@@ -318,6 +318,7 @@ slashed burst marks a failed batch (`!mf`), where the modifier resets the pool's
 score to zero. Each badge appears on the dice flagged by the core.
 
 Icons represent actual result flags, rather than every modifier in the notation.
+Map is an exception: its arrow is derived from the evaluated `mapResult`, not a core flag.
 A uniqueness icon means a duplicate was rerolled, not that uniqueness is guaranteed.
 Group modifier labels are smaller captions centred beneath the whole member and wrap
 within its width. Group member flags are displayed on that member, without repeating them on every
@@ -343,7 +344,7 @@ page safely. Keep the generated definitions with their SVG.
 
 Each icon has `data-modifier` and a matching `modifier-*` class. Values are:
 `explode`, `explode-matching-batch`, `explode-matching-batch-failure`,
-`compound`, `penetrate`, `re-roll`, `unique`, `min`, `max`,
+`compound`, `penetrate`, `re-roll`, `unique`, `min`, `max`, `map`,
 `target-success`, `target-failure`, `critical-success`, and `critical-failure`.
 Icons remain meaningful in monochrome. Colours can be overridden with CSS:
 
@@ -362,3 +363,18 @@ Icons remain meaningful in monochrome. Colours can be overridden with CSS:
 Every icon family supports `--modifier-{data-modifier}-color`. Compound's rear
 burst follows `--modifier-explode-color`. The demo includes placement, visibility
 and monochrome controls, plus seeded real examples of the modifier families supported by the installed core.
+
+## Mapped results
+
+Map uses a maps-to arrow icon on each mapped die or immediate group member.
+By default dice show their mapped value, and group members show their expression
+followed by the mapped total. Set `expandInlineRolls: true` to show the evaluated
+mapping expression, including nested dice. Expanded dice show their original
+rolled face before the expression; the expression retains its actual evaluated
+references, including the pre-map value. No dice are rolled during presentation.
+Mapped dice and members expose `data-mapped-value`; core flags remain unchanged.
+
+```typescript
+const presenter = new SvgPresenter({ expandInlineRolls: true });
+const svg = new Roll("2d6map($$value + d8)").present(presenter);
+```

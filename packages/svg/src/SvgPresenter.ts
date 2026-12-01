@@ -38,6 +38,8 @@ export interface Appearance {
   readonly fill: string;
   readonly filled: boolean;
   readonly showValues: boolean;
+  /** Display the evaluated expressions used by map modifiers. */
+  readonly expandInlineRolls?: boolean;
   readonly showDescriptions?: boolean;
   readonly showDiceLabels?: boolean;
   /** Show the name beneath each variable value, including system references. */
@@ -97,6 +99,7 @@ type Token =
     }
   | {
       kind: "die";
+      readonly compact?: boolean;
       pool: PoolResult;
       roll: PoolResult["rolls"][number];
       excluded: boolean;
@@ -372,8 +375,10 @@ export function renderSvg(
   const nextId = () => `${prefix}-${++identifier}`;
   const size = appearance.size;
   const iconSize = Math.max(16, Math.min(38, size * 0.192));
-  const visibleIcons = (flags: readonly string[]) =>
-    appearance.showModifierIcons === false ? [] : modifierIcons(flags);
+  const visibleIcons = (item: ScoredItem) =>
+    appearance.showModifierIcons === false
+      ? []
+      : modifierIcons(item.mapResult ? [...item.flags, "map"] : item.flags);
   const padding = 24;
   const wrapWidth = appearance.width ?? 1040;
   if (!Number.isFinite(wrapWidth) || wrapWidth <= padding * 2)
@@ -504,6 +509,42 @@ export function renderSvg(
   }
 
   function measure(token: Token, available: number): Box {
+    const mappedText = (value: string, excluded: boolean): Token => ({
+      kind: "text",
+      value,
+      excluded,
+    });
+    if (
+      token.kind === "die" &&
+      token.roll.mapResult &&
+      !token.compact &&
+      appearance.expandInlineRolls
+    ) {
+      const mapped = token.roll.mapResult;
+      const child = layout(
+        [
+          { ...token, compact: true },
+          mappedText("↦", token.excluded),
+          mappedText("(", token.excluded),
+          ...tokens(
+            mapped,
+            token.excluded,
+            0,
+            appearance.showDescriptions !== false,
+            showModifierLabels,
+          ),
+          mappedText(")", token.excluded),
+          mappedText("=", token.excluded),
+          mappedText(String(mapped.value), token.excluded),
+        ],
+        available,
+      );
+      return {
+        ...child,
+        paint: (x, y) =>
+          `<g class="mapped-die-result" data-mapped-value="${mapped.value}"><title>Mapped value: ${mapped.value}</title><rect class="mapped-die-hit-area" x="${x}" y="${y}" width="${child.width}" height="${child.height}" fill="transparent" stroke="none" pointer-events="all"/>${hoverOutline(x, y, child.width, child.height)}${child.paint(x, y)}</g>`,
+      };
+    }
     if (token.kind === "comparison") {
       const child = layout(token.children, available);
       const outcome = `${token.value !== 0 ? "true" : "false"} · ${token.value}`;
@@ -659,16 +700,35 @@ export function renderSvg(
       };
     }
     if (token.kind === "member") {
-      const names = visibleIcons(token.item.flags);
+      const names = visibleIcons(token.item);
       const memberLabel = showModifierLabels ? markers(token.item) : "";
       const reserve =
         names.length && position === "corner"
           ? Math.max(6, iconSize * 0.65 + 5)
           : 0;
-      const child = layout(
-        token.children,
-        Math.max(1, available - reserve * 2),
-      );
+      const mapped = token.item.mapResult;
+      const children = mapped
+        ? [
+            ...token.children,
+            mappedText("↦", token.excluded),
+            ...(appearance.expandInlineRolls
+              ? [
+                  mappedText("(", token.excluded),
+                  ...tokens(
+                    mapped,
+                    token.excluded,
+                    0,
+                    appearance.showDescriptions !== false,
+                    showModifierLabels,
+                  ),
+                  mappedText(")", token.excluded),
+                  mappedText("=", token.excluded),
+                ]
+              : []),
+            mappedText(String(mapped.value), token.excluded),
+          ]
+        : token.children;
+      const child = layout(children, Math.max(1, available - reserve * 2));
       // Member labels and punctuation can extend well beyond the dice. Anchor
       // corner flags to the artwork, rather than the complete member box.
       const iconLeft = position === "corner" ? (child.diceLeft ?? 0) : 0;
@@ -720,7 +780,7 @@ export function renderSvg(
             names.length && position === "corner"
               ? renderModifierCutout(id, icons.items, child.width, child.height)
               : "";
-          const details = `Group member: ${token.item.value}; contribution ${token.excluded ? 0 : token.item.calculationValue}; ${token.item.flags.join(", ")}`;
+          const details = `Group member: ${token.item.value}${mapped ? `; mapped by ${ast.nodeToNotation(mapped.node)} = ${mapped.value}` : ""}; contribution ${token.excluded ? 0 : token.item.calculationValue}; ${token.item.flags.join(", ")}`;
           const annotation = labelLines
             .map((line, index) =>
               label(
@@ -734,7 +794,7 @@ export function renderSvg(
           // Paint the hit area first, outside the artwork mask, so empty space
           // inherits this title while later dice/icons keep their own tooltips.
           const hitArea = `<rect class="group-member-hit-area" x="${-icons.padding}" y="${-icons.top}" width="${memberWidth}" height="${memberHeight}" fill="transparent" stroke="none" pointer-events="all"/>${hoverOutline(-icons.padding, -icons.top, memberWidth, memberHeight)}`;
-          return `<g class="group-member-result" data-group-member="true" data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}" transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}</g>`;
+          return `<g class="group-member-result${mapped && appearance.expandInlineRolls ? " mapped-group-member-result" : ""}" data-group-member="true"${mapped ? ` data-mapped-value="${mapped.value}"` : ""} data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}" transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}</g>`;
         },
       };
     }
@@ -787,7 +847,7 @@ export function renderSvg(
       };
     }
     const icons = layoutModifierIcons(
-      token.kind === "die" ? visibleIcons(token.roll.flags) : [],
+      token.kind === "die" ? visibleIcons(token.roll) : [],
       size,
       size,
       iconSize,
@@ -868,20 +928,23 @@ export function renderSvg(
             "use-in-total": die.useInTotal,
             excluded: token.excluded,
             flags: die.flags.join(" "),
+            ...(die.mapResult && { "mapped-value": die.mapResult.value }),
           })
             .map(([name, value]) => ` data-${name}="${escape(String(value))}"`)
             .join("");
-          const value = fudge
-            ? die.value < 0
-              ? "−"
-              : die.value > 0
-                ? "+"
-                : ""
-            : die.value;
+          const displayedValue = token.compact ? die.initialValue : die.value;
+          const value =
+            fudge && (!die.mapResult || token.compact)
+              ? displayedValue < 0
+                ? "−"
+                : displayedValue > 0
+                  ? "+"
+                  : ""
+              : displayedValue;
           const body = template
             .replace(/^<svg\b[^>]*>/, "")
             .replace(/<\/svg>\s*$/, "");
-          const details = `d${pool.die.notation}: ${die.value}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}`;
+          const details = `d${pool.die.notation}: ${die.value}${die.mapResult ? `; mapped by ${ast.nodeToNotation(die.mapResult.node)} = ${die.mapResult.value}` : ""}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}`;
           const maskId = nextId();
           const mask =
             icons.items.length && position === "corner"
@@ -1024,7 +1087,7 @@ export function renderSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" class="result-preview" role="img" aria-label="Dice results" style="color:${appearance.stroke};font-family:system-ui,sans-serif">
     <title>Dice results</title>
     <desc>Evaluated results with arithmetic, modifiers and individual dice.</desc>
-    <style>.result-preview .die-outline{pointer-events:all;fill:${appearance.filled ? appearance.fill : "none"}}.result-preview .die-value{font-weight:600}${modifierIconStyles}.result-preview .decision-label,.result-preview .decision-arrow{fill:currentColor}.result-preview .decision-label{font-weight:500}.result-preview .conditional-card{fill:transparent;stroke:currentColor;stroke-opacity:.28;stroke-width:1;pointer-events:all}.result-preview .condition-reference-outline{fill:transparent;stroke:currentColor;stroke-opacity:.5;stroke-dasharray:3 2;pointer-events:all}.result-preview .result-hover-outline{fill:var(--result-hover-color,currentColor);fill-opacity:0;stroke:var(--result-hover-color,currentColor);stroke-opacity:0;stroke-width:1;pointer-events:none}.result-preview :is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result):hover:not(:has(:is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result):hover))>.result-hover-outline{fill-opacity:var(--result-hover-fill-opacity,.05);stroke-opacity:var(--result-hover-stroke-opacity,.45)}.result-preview .math{fill:currentColor}.result-preview .math-group-result:has(>.math-delimiter:hover)>.math-delimiter .math{fill:var(--math-hover-color,var(--result-hover-color,currentColor));filter:brightness(1.6)}.result-preview .caption,.result-preview .badge,.result-preview .notation{fill:currentColor}.result-preview .notation{font-size:14px}.result-preview .description{font-weight:400;opacity:.8}.result-preview .total{fill:currentColor;font-size:20px;font-weight:700}.result-preview .excluded{opacity:.4}.result-preview .divider{stroke:currentColor;stroke-opacity:.15}</style>
+    <style>.result-preview .die-outline{pointer-events:all;fill:${appearance.filled ? appearance.fill : "none"}}.result-preview .die-value{font-weight:600}${modifierIconStyles}.result-preview .decision-label,.result-preview .decision-arrow{fill:currentColor}.result-preview .decision-label{font-weight:500}.result-preview .conditional-card{fill:transparent;stroke:currentColor;stroke-opacity:.28;stroke-width:1;pointer-events:all}.result-preview .condition-reference-outline{fill:transparent;stroke:currentColor;stroke-opacity:.5;stroke-dasharray:3 2;pointer-events:all}.result-preview .result-hover-outline{fill:var(--result-hover-color,currentColor);fill-opacity:0;stroke:var(--result-hover-color,currentColor);stroke-opacity:0;stroke-width:1;pointer-events:none}.result-preview :is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result,.mapped-die-result):hover:not(:has(:is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result,.mapped-die-result):hover))>.result-hover-outline{fill-opacity:var(--result-hover-fill-opacity,.05);stroke-opacity:var(--result-hover-stroke-opacity,.45)}.result-preview .math{fill:currentColor}.result-preview .math-group-result:has(>.math-delimiter:hover)>.math-delimiter .math{fill:var(--math-hover-color,var(--result-hover-color,currentColor));filter:brightness(1.6)}.result-preview .caption,.result-preview .badge,.result-preview .notation{fill:currentColor}.result-preview .notation{font-size:14px}.result-preview .description{font-weight:400;opacity:.8}.result-preview .total{fill:currentColor;font-size:20px;font-weight:700}.result-preview .excluded{opacity:.4}.result-preview .divider{stroke:currentColor;stroke-opacity:.15}</style>
     ${output.join("")}
 </svg>`;
 }
@@ -1046,6 +1109,7 @@ export class SvgPresenter implements Presenter<string> {
       fill: "#eee7fb",
       filled: false,
       showValues: true,
+      expandInlineRolls: false,
       showDescriptions: true,
       showDiceLabels: true,
       showVariableLabels: true,
