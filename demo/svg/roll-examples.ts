@@ -37,6 +37,23 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
   { id: "unique", notation: "2d6u", seed: 1 },
   { id: "unique-once", notation: "2d6uo", seed: 1 },
   { id: "reroll-once", notation: "2d6ro=1", seed: 6 },
+  { id: "map", notation: "4d6map($$value * 2)", seed: 1 },
+  { id: "map-dice", notation: "2d6map($$value + d8)", seed: 1 },
+  {
+    id: "map-nested",
+    notation: "2d6map($$value + 2d8map($$value * 2))",
+    seed: 1,
+  },
+  {
+    id: "map-conditional",
+    notation: "4d8map(($$value >= 5) ? ($$value + d4) : ($$value - 2))",
+    seed: 1,
+  },
+  {
+    id: "map-group",
+    notation: "{2d6+3, 2d8}map($$value + d4)kh1",
+    seed: 1,
+  },
   { id: "bounds", notation: "2d6min3 + 2d6max4", seed: 5 },
   { id: "group-targets", notation: "{d6, d6}>=5f<=2", seed: 7 },
   { id: "keep-group", notation: "{2d6, 2d8}kh1", seed: 1 },
