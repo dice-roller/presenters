@@ -83,3 +83,21 @@ test("conditional cards inside expanded maps retain their hover outlines", () =>
   assert.equal((svg.match(/class="comparison-result"/g) ?? []).length, 1);
   assert.equal((svg.match(/class="result-hover-outline"/g) ?? []).length, 7);
 });
+
+test("map icon uses the DNA outline while expanded expressions retain the arrow", () => {
+  const roll = new Roll("d6map($$value + 1)");
+  for (const modifierIconPosition of ["corner", "below"] as const) {
+    const svg = roll.present(
+      new SvgPresenter({ modifierIconPosition, expandInlineRolls: true }),
+    );
+    assert.match(svg, /data-modifier="map" color="#7546b2"/);
+    assert.match(svg, /<g transform="rotate\(45 16 16\)">/);
+    assert.ok(
+      svg.includes(
+        "M11 0C11 8 21 8 21 16S11 24 11 32M21 0C21 8 11 8 11 16S21 24 21 32M12 3H20M12 13H20M12 19H20M12 29H20",
+      ),
+    );
+    assert.doesNotMatch(svg, /modifier-map-transformed/);
+    assert.match(svg, />↦<\/text>/);
+  }
+});

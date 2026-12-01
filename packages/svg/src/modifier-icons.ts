@@ -66,8 +66,8 @@ const definitions: Record<
   },
   map: {
     title: "Mapped result",
-    colour: "#316eac",
-    body: '<path d="M5 8v16M5 16h23m-7-7 7 7-7 7"/>',
+    colour: "#7546b2",
+    body: '<g transform="rotate(45 16 16)"><path d="M11 0C11 8 21 8 21 16S11 24 11 32M21 0C21 8 11 8 11 16S21 24 21 32M12 3H20M12 13H20M12 19H20M12 29H20"/></g>',
   },
   "target-success": {
     title: "Target success",

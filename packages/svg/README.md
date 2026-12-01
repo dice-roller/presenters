@@ -318,7 +318,7 @@ slashed burst marks a failed batch (`!mf`), where the modifier resets the pool's
 score to zero. Each badge appears on the dice flagged by the core.
 
 Icons represent actual result flags, rather than every modifier in the notation.
-Map is an exception: its arrow is derived from the evaluated `mapResult`, not a core flag.
+Map is an exception: its icon is derived from the evaluated `mapResult`, not a core flag.
 A uniqueness icon means a duplicate was rerolled, not that uniqueness is guaranteed.
 Group modifier labels are smaller captions centred beneath the whole member and wrap
 within its width. Group member flags are displayed on that member, without repeating them on every
@@ -366,7 +366,10 @@ and monochrome controls, plus seeded real examples of the modifier families supp
 
 ## Mapped results
 
-Map uses a maps-to arrow icon on each mapped die or immediate group member.
+Map uses a diagonal DNA double-helix icon on each mapped die or immediate group
+member.
+The maps-to arrow remains in the displayed mapping expression.
+Set `--modifier-map-color` to customise the icon colour.
 By default dice show their mapped value, and group members show their expression
 followed by the mapped total. Set `expandInlineRolls: true` to show the evaluated
 mapping expression, including nested dice. Expanded dice show their original
