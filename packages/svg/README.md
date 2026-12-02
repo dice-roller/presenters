@@ -1,3 +1,7 @@
+<p align="center">
+    <img src="https://assets.dice-roller.dev/logos/logo.svg" alt="RPG Dice Roller" width="200"/>
+</p>
+
 # SVG presenter
 
 CSS-stylable SVG output for [RPG Dice Roller](https://github.com/dice-roller/rpg-dice-roller) v6.
