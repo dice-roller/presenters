@@ -1,3 +1,7 @@
+<p align="center">
+    <img src="https://assets.dice-roller.dev/logos/logo.svg" alt="RPG Dice Roller" width="200"/>
+</p>
+
 # Terminal presenter
 
 An optional presenter for RPG Dice Roller v6. It uses the same layout and modifier
