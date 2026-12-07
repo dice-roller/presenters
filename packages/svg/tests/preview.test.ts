@@ -1037,7 +1037,7 @@ test("pool wrappers expose initial quantity, resulting dice and pool totals", ()
 
 test("pool hover areas sit behind dice and cover parentheses and descriptions", () => {
   for (const size of [40, 140, 400]) {
-    const svg = new Roll("2d6 [Example]").present(
+    const svg = new Roll('2d6 "Example"').present(
       new SvgPresenter({ ...appearance, size, artwork: artwork }),
     );
     const pool = svg.split('class="dice-pool-result"')[1]!;
