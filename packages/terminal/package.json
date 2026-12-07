@@ -35,6 +35,6 @@
     "@dice-roller/rpg-dice-roller": ">=6.0.0-beta.7"
   },
   "devDependencies": {
-    "@dice-roller/rpg-dice-roller": "^6.0.0-beta.7"
+    "@dice-roller/rpg-dice-roller": "^6.0.0-beta.13"
   }
 }

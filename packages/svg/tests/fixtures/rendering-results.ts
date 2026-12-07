@@ -470,7 +470,7 @@ const rolls = [
   { notation: "2d20cs=20cf=1", result: criticals },
   {
     notation:
-      "{d12 [Weapon damage], d20 // Alternative\n}kh1 [Keep the higher result]",
+      '{d12 "Weapon damage", d20 // Alternative\n}kh1 "Keep the higher result"',
     result: group,
   },
   { notation: "d{0:5} + d{1,1,2,3,5,8} + d{10,20}", result: custom },

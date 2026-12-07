@@ -27,7 +27,7 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
   {
     id: "descriptions",
     notation:
-      "{d12 [Weapon damage], d20 // Alternative\n}kh1 [Keep the higher result]",
+      '{d12 "Weapon damage", d20 // Alternative\n}kh1 "Keep the higher result"',
     seed: 1,
   },
   { id: "custom", notation: "d{0:5} + d{1,1,2,3,5,8} + d{10,20}", seed: 1 },
