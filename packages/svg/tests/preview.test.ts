@@ -281,7 +281,7 @@ test("single rolls omit history numbering and totals, even when a history has on
 
 test("nested descriptions belong to their group or pool and can be hidden", () => {
   const roll = new Roll(
-    "{d6 [First <choice>], d8 [Second]}kh1 [Outer\nSecond line] + d4 // Inline label",
+    '{d6 "First <choice>", d8 /* Second */}kh1 "Outer\nSecond line" + d4 // Inline label',
   );
   const before = JSON.stringify(roll.result);
   const shown = roll.present(
@@ -309,8 +309,17 @@ test("nested descriptions belong to their group or pool and can be hidden", () =
   assert.equal(JSON.stringify(roll.result), before);
 });
 
+test("quoted descriptions render escaped quotes and backslashes as text", () => {
+  const roll = new Roll(String.raw`d6 "\"ice\" \\ path"`);
+  const svg = roll.present(
+    new SvgPresenter({ ...appearance, artwork: artwork, showNotation: false }),
+  );
+  assert.ok(svg.includes(">&quot;ice&quot; \\ path</tspan>"));
+  assert.ok(!svg.includes(String.raw`\"ice\"`));
+});
+
 test("long descriptions wrap rather than shrinking dice or overlapping the total", () => {
-  const roll = new Roll(`d6 [${"A long description ".repeat(30)}]`);
+  const roll = new Roll(`d6 "${"A long description ".repeat(30)}"`);
   for (const size of [40, 140, 400]) {
     const shown = roll.present(
       new SvgPresenter({ ...appearance, size, artwork: artwork }),
@@ -364,7 +373,7 @@ test("single rolls end after their total, without a history divider or spacer", 
 
 test("block descriptions are centred over their own dice, even when wider than the pool", () => {
   for (const size of [40, 140, 400]) {
-    const roll = new Roll("d12 [Weapon damage] + d20 [Alternative]");
+    const roll = new Roll('d12 "Weapon damage" + d20 "Alternative"');
     const svg = roll.present(
       new SvgPresenter({ ...appearance, size, artwork: artwork }),
     );
@@ -386,7 +395,7 @@ test("block descriptions are centred over their own dice, even when wider than t
 });
 
 test("nested group and pool descriptions each use the centre of their own scope", () => {
-  const roll = new Roll("{d12 [Weapon damage], d20} [Whole group]");
+  const roll = new Roll('{d12 "Weapon damage", d20} "Whole group"');
   const svg = roll.present(
     new SvgPresenter({ ...appearance, artwork: artwork }),
   );
@@ -1028,7 +1037,7 @@ test("pool wrappers expose initial quantity, resulting dice and pool totals", ()
 
 test("pool hover areas sit behind dice and cover parentheses and descriptions", () => {
   for (const size of [40, 140, 400]) {
-    const svg = new Roll("2d6 [Example]").present(
+    const svg = new Roll('2d6 "Example"').present(
       new SvgPresenter({ ...appearance, size, artwork: artwork }),
     );
     const pool = svg.split('class="dice-pool-result"')[1]!;
