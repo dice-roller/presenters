@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import DemoNav from "../DemoNav.vue";
 import { diceArtwork } from "./dice-artwork.js";
 import {
@@ -100,6 +100,28 @@ const preview = computed(() => history.present(presenter.value));
 const decisionPreview = computed(() =>
   decisionHistory.present(presenter.value),
 );
+
+let tappedMatch: Element | null = null;
+function toggleMatchingSet(event: MouseEvent) {
+  const isTouch =
+    (event instanceof PointerEvent && event.pointerType === "touch") ||
+    matchMedia("(hover: none)").matches;
+  const item =
+    isTouch && event.target instanceof Element
+      ? event.target.closest("svg.result-preview [data-matching-links]")
+      : null;
+  const isSameSet =
+    item !== null &&
+    tappedMatch?.getAttribute("data-matching-links") ===
+      item.getAttribute("data-matching-links");
+
+  tappedMatch?.removeAttribute("data-matching-active");
+  tappedMatch = isSameSet ? null : item;
+  tappedMatch?.setAttribute("data-matching-active", "");
+}
+onMounted(() => document.addEventListener("click", toggleMatchingSet));
+onUnmounted(() => document.removeEventListener("click", toggleMatchingSet));
+
 // Serialise result trees directly: Roll.toJSON() also calculates extrema.
 const resultTrees = examples.map(({ id, data, roll }) => ({
   id,
@@ -210,74 +232,80 @@ const modifierLegend = [
       shapes.
     </p>
 
-    <fieldset class="controls">
-      <legend>Appearance</legend>
-      <label>
-        Size
-        <select v-model="size">
-          <option v-for="(_value, name) in sizes" :value="name">
-            {{ name }}
-          </option>
-        </select>
-      </label>
-      <label>
-        SVG width
-        <input
-          v-model.number="width"
-          type="number"
-          min="49"
-          step="10"
-          :disabled="noWrap"
-        />
-      </label>
-      <label
-        ><input v-model="noWrap" type="checkbox" /> Keep each roll on one
-        line</label
-      >
-      <label>Outline colour <input v-model="stroke" type="color" /></label>
-      <label>Fill colour <input v-model="fill" type="color" /></label>
-      <label><input v-model="filled" type="checkbox" /> Fill dice</label>
-      <label><input v-model="showValues" type="checkbox" /> Show values</label>
-      <label>
-        <input v-model="expandInlineRolls" type="checkbox" /> Expand inline
-        rolls
-      </label>
-      <label
-        ><input v-model="showDescriptions" type="checkbox" /> Show
-        descriptions</label
-      >
-      <label
-        ><input v-model="showDiceLabels" type="checkbox" /> Show dice
-        labels</label
-      >
-      <label>
-        <input v-model="showVariableLabels" type="checkbox" /> Show variable
-        labels
-      </label>
-      <label
-        ><input v-model="showModifierLabels" type="checkbox" /> Show modifier
-        labels</label
-      >
-      <label
-        ><input v-model="showModifierIcons" type="checkbox" /> Show modifier
-        icons</label
-      >
-      <label
-        >Modifier position
-        <select v-model="modifierIconPosition">
-          <option value="corner">On the corner</option>
-          <option value="below">Below the dice</option>
-        </select></label
-      >
-      <label
-        ><input v-model="monochromeModifiers" type="checkbox" /> Monochrome
-        modifiers</label
-      >
-      <label
-        ><input v-model="showNotation" type="checkbox" /> Show notation</label
-      >
-      <label><input v-model="showTotals" type="checkbox" /> Show totals</label>
-    </fieldset>
+    <details class="appearance-settings">
+      <summary id="appearance-summary">Appearance settings</summary>
+      <fieldset class="controls" aria-labelledby="appearance-summary">
+        <label>
+          Size
+          <select v-model="size">
+            <option v-for="(_value, name) in sizes" :value="name">
+              {{ name }}
+            </option>
+          </select>
+        </label>
+        <label>
+          SVG width
+          <input
+            v-model.number="width"
+            type="number"
+            min="49"
+            step="10"
+            :disabled="noWrap"
+          />
+        </label>
+        <label
+          ><input v-model="noWrap" type="checkbox" /> Keep each roll on one
+          line</label
+        >
+        <label>Outline colour <input v-model="stroke" type="color" /></label>
+        <label>Fill colour <input v-model="fill" type="color" /></label>
+        <label><input v-model="filled" type="checkbox" /> Fill dice</label>
+        <label
+          ><input v-model="showValues" type="checkbox" /> Show values</label
+        >
+        <label>
+          <input v-model="expandInlineRolls" type="checkbox" /> Expand inline
+          rolls
+        </label>
+        <label
+          ><input v-model="showDescriptions" type="checkbox" /> Show
+          descriptions</label
+        >
+        <label
+          ><input v-model="showDiceLabels" type="checkbox" /> Show dice
+          labels</label
+        >
+        <label>
+          <input v-model="showVariableLabels" type="checkbox" /> Show variable
+          labels
+        </label>
+        <label
+          ><input v-model="showModifierLabels" type="checkbox" /> Show modifier
+          labels</label
+        >
+        <label
+          ><input v-model="showModifierIcons" type="checkbox" /> Show modifier
+          icons</label
+        >
+        <label
+          >Modifier position
+          <select v-model="modifierIconPosition">
+            <option value="corner">On the corner</option>
+            <option value="below">Below the dice</option>
+          </select></label
+        >
+        <label
+          ><input v-model="monochromeModifiers" type="checkbox" /> Monochrome
+          modifiers</label
+        >
+        <label
+          ><input v-model="showNotation" type="checkbox" /> Show notation</label
+        >
+        <label
+          ><input v-model="showTotals" type="checkbox" /> Show totals</label
+        >
+      </fieldset>
+    </details>
 
     <section
       class="gallery"
@@ -371,6 +399,10 @@ const modifierLegend = [
         Hover a function name or mathematical parenthesis to highlight its
         matching pair.
       </p>
+      <p>
+        Hover, focus, or tap a die labelled Set A or Set B to highlight its
+        matching set.
+      </p>
       <div
         class="preview-output"
         :class="{ 'monochrome-modifiers': monochromeModifiers }"
@@ -395,3 +427,31 @@ const modifierLegend = [
     </section>
   </main>
 </template>
+
+<style scoped>
+.appearance-settings {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 28px 0;
+  border: 1px solid #655970;
+  border-radius: 12px;
+  background: var(--page-bg);
+}
+
+.appearance-settings > summary {
+  padding: 12px 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.appearance-settings > .controls {
+  position: static;
+  min-inline-size: 0;
+  max-block-size: 60dvh;
+  overflow: auto;
+  margin: 0;
+  padding: 4px 16px 16px;
+  border: 0;
+}
+</style>

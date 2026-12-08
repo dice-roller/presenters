@@ -82,7 +82,13 @@ type Token =
       excluded: boolean;
     }
   | { kind: "pool"; children: Token[]; result: PoolResult; excluded: boolean }
-  | { kind: "member"; children: Token[]; item: ScoredItem; excluded: boolean }
+  | {
+      kind: "member";
+      children: Token[];
+      item: ScoredItem;
+      matchingSets: ReturnType<typeof matchingSetAnnotations>;
+      excluded: boolean;
+    }
   | { kind: "description"; value: string; excluded: boolean }
   | {
       kind: "block";
@@ -102,6 +108,7 @@ type Token =
       readonly compact?: boolean;
       pool: PoolResult;
       roll: PoolResult["rolls"][number];
+      matchingSets: ReturnType<typeof matchingSetAnnotations>;
       excluded: boolean;
     };
 const escape = (value: string | number) =>
@@ -143,6 +150,57 @@ function markers(item: ScoredItem): string {
       `score ${item.calculationValue > 0 ? "+" : ""}${item.calculationValue}`,
     );
   return flags.join(" · ");
+}
+
+function matchingSetKey({
+  modifierIndex,
+  setIndex,
+}: results.MatchingSetMembership) {
+  return `${modifierIndex}:${setIndex}`;
+}
+
+function matchingSetLetters(
+  items: readonly ScoredItem[],
+): ReadonlyMap<string, string> {
+  const sets = new Map<string, results.MatchingSetMembership>();
+  for (const item of items) {
+    for (const membership of item.matchingSets ?? []) {
+      sets.set(matchingSetKey(membership), membership);
+    }
+  }
+
+  const ordered = Array.from(sets.values()).sort(
+    (a, b) => a.modifierIndex - b.modifierIndex || a.setIndex - b.setIndex,
+  );
+  return new Map(
+    ordered.map((set, index) => {
+      // Continue with AA, AB, etc. after Z.
+      let letters = "";
+      for (
+        let number = index + 1;
+        number > 0;
+        number = Math.floor((number - 1) / 26)
+      ) {
+        letters = String.fromCharCode(65 + ((number - 1) % 26)) + letters;
+      }
+      return [matchingSetKey(set), letters];
+    }),
+  );
+}
+
+function matchingSetAnnotations(
+  item: ScoredItem,
+  setLetters: ReadonlyMap<string, string>,
+) {
+  const keys = (item.matchingSets ?? []).map(matchingSetKey);
+  const letters = keys.map((key) => setLetters.get(key)!);
+  return {
+    setLetters,
+    letters,
+    labels: letters.map((letter) => `Set ${letter}`),
+    keys: keys.join(" "),
+    details: letters.map((letter) => `; matching set ${letter}`).join(""),
+  };
 }
 
 function calculatedSelections(owner: PoolResult | results.GroupResult) {
@@ -299,7 +357,8 @@ function expressionTokens(
           excluded,
         },
       ];
-    case "pool":
+    case "pool": {
+      const setLetters = matchingSetLetters(result.rolls);
       return [
         text("("),
         ...result.rolls.flatMap((roll, index): Token[] => [
@@ -308,18 +367,21 @@ function expressionTokens(
             kind: "die",
             pool: result,
             roll,
+            matchingSets: matchingSetAnnotations(roll, setLetters),
             excluded: excluded || !roll.useInTotal,
           },
         ]),
         text(")"),
       ];
+    }
     case "paren":
       return pair(visit(result.inner, excluded));
     case "function":
       return pair(join(result.args, ","), result.node.name);
     case "unary":
       return [text("−"), ...visit(result.operand, excluded, 3)];
-    case "group":
+    case "group": {
+      const setLetters = matchingSetLetters(result.members);
       return [
         text("{"),
         ...result.members.flatMap((member, index) => {
@@ -331,12 +393,14 @@ function expressionTokens(
               kind: "member" as const,
               children,
               item: member,
+              matchingSets: matchingSetAnnotations(member, setLetters),
               excluded: dropped,
             },
           ];
         }),
         text("}"),
       ];
+    }
     case "binary": {
       const op = String(result.node.op);
       const precedence =
@@ -400,8 +464,36 @@ export function renderSvg(
     top: number,
     options = "",
   ) => `<text x="${x}" y="${top}" ${options}>${escape(value)}</text>`;
-  const hoverOutline = (x: number, y: number, width: number, height: number) =>
-    `<rect class="result-hover-outline" x="${x + 1}" y="${y + 1}" width="${Math.max(0, width - 2)}" height="${Math.max(0, height - 2)}" rx="6" pointer-events="none"/>`;
+  const hoverOutline = (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    className = "result-hover-outline",
+  ) =>
+    `<rect class="${className}" x="${x + 1}" y="${y + 1}" width="${Math.max(0, width - 2)}" height="${Math.max(0, height - 2)}" rx="6" pointer-events="none"/>`;
+
+  const matchingScopes = new WeakMap<ReadonlyMap<string, string>, string>();
+  const matchingLinks = new Set<string>();
+  function matchingAttributes(
+    sets?: ReturnType<typeof matchingSetAnnotations>,
+  ) {
+    if (!sets?.letters.length) {
+      return "";
+    }
+
+    // The letter map belongs to one occurrence of a pool or group in the SVG.
+    let scope = matchingScopes.get(sets.setLetters);
+    if (scope === undefined) {
+      scope = nextId();
+      matchingScopes.set(sets.setLetters, scope);
+    }
+    const links = sets.letters.map((letter) => `${scope}-${letter}`);
+    for (const link of links) {
+      matchingLinks.add(link);
+    }
+    return ` data-matching-sets="${escape(sets.keys)}" data-matching-links="${links.join(" ")}" role="group" tabindex="0"`;
+  }
 
   interface Box {
     width: number;
@@ -701,7 +793,8 @@ export function renderSvg(
     }
     if (token.kind === "member") {
       const names = visibleIcons(token.item);
-      const memberLabel = showModifierLabels ? markers(token.item) : "";
+      const { matchingSets } = token;
+      const interaction = matchingAttributes(matchingSets);
       const reserve =
         names.length && position === "corner"
           ? Math.max(6, iconSize * 0.65 + 5)
@@ -751,11 +844,12 @@ export function renderSvg(
           x: icon.x + iconLeft,
         })),
       };
-      const labelLines = memberLabel
-        ? wrapDescription(
-            memberLabel,
-            (child.width * descriptionFont) / caption,
-          )
+      const labelLines = showModifierLabels
+        ? [markers(token.item), ...matchingSets.labels]
+            .filter(Boolean)
+            .flatMap((text) =>
+              wrapDescription(text, (child.width * descriptionFont) / caption),
+            )
         : [];
       const labelTop = child.height + icons.bottom + 4;
       const memberWidth = child.width + icons.padding * 2;
@@ -780,7 +874,8 @@ export function renderSvg(
             names.length && position === "corner"
               ? renderModifierCutout(id, icons.items, child.width, child.height)
               : "";
-          const details = `Group member: ${token.item.value}${mapped ? `; mapped by ${ast.nodeToNotation(mapped.node)} = ${mapped.value}` : ""}; contribution ${token.excluded ? 0 : token.item.calculationValue}; ${token.item.flags.join(", ")}`;
+          const flags = token.item.flags.join(", ");
+          const details = `Group member: ${token.item.value}${mapped ? `; mapped by ${ast.nodeToNotation(mapped.node)} = ${mapped.value}` : ""}; contribution ${token.excluded ? 0 : token.item.calculationValue}${flags ? `; ${flags}` : ""}${matchingSets.details}`;
           const annotation = labelLines
             .map((line, index) =>
               label(
@@ -794,7 +889,16 @@ export function renderSvg(
           // Paint the hit area first, outside the artwork mask, so empty space
           // inherits this title while later dice/icons keep their own tooltips.
           const hitArea = `<rect class="group-member-hit-area" x="${-icons.padding}" y="${-icons.top}" width="${memberWidth}" height="${memberHeight}" fill="transparent" stroke="none" pointer-events="all"/>${hoverOutline(-icons.padding, -icons.top, memberWidth, memberHeight)}`;
-          return `<g class="group-member-result${mapped && appearance.expandInlineRolls ? " mapped-group-member-result" : ""}" data-group-member="true"${mapped ? ` data-mapped-value="${mapped.value}"` : ""} data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}" transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}</g>`;
+          const matchingOutline = interaction
+            ? hoverOutline(
+                -icons.padding,
+                -icons.top,
+                memberWidth,
+                memberHeight,
+                "matching-set-outline",
+              )
+            : "";
+          return `<g class="group-member-result${mapped && appearance.expandInlineRolls ? " mapped-group-member-result" : ""}" data-group-member="true"${mapped ? ` data-mapped-value="${mapped.value}"` : ""} data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}"${interaction} transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}${matchingOutline}</g>`;
         },
       };
     }
@@ -853,6 +957,14 @@ export function renderSvg(
       iconSize,
       position,
     );
+    const matchingSets = token.kind === "die" ? token.matchingSets : undefined;
+    const interaction = matchingAttributes(matchingSets);
+    const setLabels = showModifierLabels ? (matchingSets?.labels ?? []) : [];
+    const badges =
+      token.kind === "die" && showModifierLabels ? markers(token.roll) : "";
+    const labelHeight =
+      (showDiceLabels ? caption + 4 : 0) +
+      (badges ? caption + (showDiceLabels ? 6 : 4) : 0);
     const tokenWidth =
       token.kind === "die"
         ? size + icons.padding * 2
@@ -862,25 +974,21 @@ export function renderSvg(
               ? proportionalTextWidth(token.value, font)
               : token.value.length * font * 0.62) + 10,
           );
+    const tokenHeight =
+      token.kind === "die"
+        ? size +
+          12 +
+          icons.top +
+          icons.bottom +
+          labelHeight +
+          setLabels.length * (caption + 4)
+        : font + 4;
     return {
       width: tokenWidth,
       ...(token.kind === "die"
         ? { diceLeft: icons.padding, diceRight: icons.padding + size }
         : {}),
-      height:
-        token.kind === "die"
-          ? size +
-            12 +
-            icons.top +
-            icons.bottom +
-            (showModifierLabels && markers(token.roll)
-              ? showDiceLabels
-                ? caption * 2 + 10
-                : caption + 4
-              : showDiceLabels
-                ? caption + 4
-                : 0)
-          : font + 4,
+      height: tokenHeight,
       axis: token.kind === "die" ? size / 2 + icons.top : font / 2,
       paint: (x, y) => {
         const content: string[] = [];
@@ -944,7 +1052,7 @@ export function renderSvg(
           const body = template
             .replace(/^<svg\b[^>]*>/, "")
             .replace(/<\/svg>\s*$/, "");
-          const details = `d${pool.die.notation}: ${die.value}${die.mapResult ? `; mapped by ${ast.nodeToNotation(die.mapResult.node)} = ${die.mapResult.value}` : ""}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}`;
+          const details = `d${pool.die.notation}: ${die.value}${die.mapResult ? `; mapped by ${ast.nodeToNotation(die.mapResult.node)} = ${die.mapResult.value}` : ""}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}${matchingSets?.details ?? ""}`;
           const maskId = nextId();
           const mask =
             icons.items.length && position === "corner"
@@ -960,7 +1068,11 @@ export function renderSvg(
             ? '<path d="M14 50h72" stroke="currentColor" stroke-width="2"/>'
             : "";
           content.push(
-            `<title>${escape(details)}</title><svg x="${dieX}" y="${dieTop}" width="${size}" height="${size}" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${mask}<g class="die-artwork"${mask ? ` mask="url(#${maskId})"` : ""}>${fillValueSlot(body, appearance.showValues ? value : "")}${struck}</g></svg>`,
+            `<title>${escape(details)}</title>`,
+            interaction
+              ? `<rect x="${x}" y="${y}" width="${tokenWidth}" height="${tokenHeight}" fill="transparent" stroke="none" pointer-events="all"/>`
+              : "",
+            `<svg x="${dieX}" y="${dieTop}" width="${size}" height="${size}" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${mask}<g class="die-artwork"${mask ? ` mask="url(#${maskId})"` : ""}>${fillValueSlot(body, appearance.showValues ? value : "")}${struck}</g></svg>`,
             ...icons.items.map((icon) =>
               renderModifierIcon(icon, nextId(), dieX, dieTop),
             ),
@@ -975,8 +1087,7 @@ export function renderSvg(
                 `class="caption" text-anchor="middle" font-size="${caption}"`,
               ),
             );
-          const badges = markers(die);
-          if (showModifierLabels && badges)
+          if (badges) {
             content.push(
               label(
                 badges,
@@ -988,8 +1099,34 @@ export function renderSvg(
                 `class="badge" text-anchor="middle" font-size="${Math.max(8, Math.min(caption, size / (badges.length * 0.65)))}"`,
               ),
             );
+          }
+          for (const [index, setLabel] of setLabels.entries()) {
+            content.push(
+              label(
+                setLabel,
+                dieX + size / 2,
+                dieTop +
+                  size +
+                  icons.bottom +
+                  labelHeight +
+                  (index + 1) * (caption + 4),
+                `class="badge" text-anchor="middle" font-size="${Math.max(8, Math.min(caption, size / (setLabel.length * 0.65)))}"`,
+              ),
+            );
+          }
+          if (interaction) {
+            content.push(
+              hoverOutline(
+                x,
+                y,
+                tokenWidth,
+                tokenHeight,
+                "matching-set-outline",
+              ),
+            );
+          }
         }
-        return `<g class="${token.excluded ? "excluded" : "included"}${token.kind === "text" && token.delimiter ? " math-delimiter" : ""}"${token.kind === "text" && token.delimiter ? ` data-delimiter="${token.delimiter}"` : ""}${data}>${content.join("")}</g>`;
+        return `<g class="${token.excluded ? "excluded" : "included"}${token.kind === "text" && token.delimiter ? " math-delimiter" : ""}"${token.kind === "text" && token.delimiter ? ` data-delimiter="${token.delimiter}"` : ""}${data}${interaction}>${content.join("")}</g>`;
       },
     };
   }
@@ -1084,11 +1221,27 @@ export function renderSvg(
     );
   const height = y + (isHistory && showTotals ? 30 : padding);
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" class="result-preview" role="img" aria-label="Dice results" style="color:${appearance.stroke};font-family:system-ui,sans-serif">
+  const matchingSelectors = Array.from(matchingLinks, (link) => {
+    const item = `[data-matching-links~="${link}"]`;
+    const outline = `${item} > .matching-set-outline`;
+    return {
+      focus: `.result-preview:has(${item}:is(:focus-visible,[data-matching-active])) ${outline}`,
+      hover: `.result-preview:has(${item}:hover):not(:has(${item}:hover [data-matching-links]:hover)) ${outline}`,
+    };
+  });
+  const matchingStyles = matchingSelectors.length
+    ? `<style>
+        .result-preview .matching-set-outline{fill:none;stroke:var(--matching-set-highlight-color,var(--result-hover-color,currentColor));stroke-opacity:0;stroke-width:2;stroke-dasharray:4 3}
+        ${matchingSelectors.map(({ focus }) => focus).join(",")}{stroke-opacity:1}
+        @media (hover:hover){${matchingSelectors.map(({ hover }) => hover).join(",")}{stroke-opacity:1}}
+      </style>`
+    : "";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" class="result-preview" role="${matchingSelectors.length ? "group" : "img"}" aria-label="Dice results" style="color:${appearance.stroke};font-family:system-ui,sans-serif">
     <title>Dice results</title>
     <desc>Evaluated results with arithmetic, modifiers and individual dice.</desc>
     <style>.result-preview .die-outline{pointer-events:all;fill:${appearance.filled ? appearance.fill : "none"}}.result-preview .die-value{font-weight:600}${modifierIconStyles}.result-preview .decision-label,.result-preview .decision-arrow{fill:currentColor}.result-preview .decision-label{font-weight:500}.result-preview .conditional-card{fill:transparent;stroke:currentColor;stroke-opacity:.28;stroke-width:1;pointer-events:all}.result-preview .condition-reference-outline{fill:transparent;stroke:currentColor;stroke-opacity:.5;stroke-dasharray:3 2;pointer-events:all}.result-preview .result-hover-outline{fill:var(--result-hover-color,currentColor);fill-opacity:0;stroke:var(--result-hover-color,currentColor);stroke-opacity:0;stroke-width:1;pointer-events:none}.result-preview :is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result,.mapped-die-result):hover:not(:has(:is(.dice-pool-result,.group-member-result,.roll-group-result,.comparison-result,.conditional-result,.conditional-part-result,.mapped-die-result):hover))>.result-hover-outline{fill-opacity:var(--result-hover-fill-opacity,.05);stroke-opacity:var(--result-hover-stroke-opacity,.45)}.result-preview .math{fill:currentColor}.result-preview .math-group-result:has(>.math-delimiter:hover)>.math-delimiter .math{fill:var(--math-hover-color,var(--result-hover-color,currentColor));filter:brightness(1.6)}.result-preview .caption,.result-preview .badge,.result-preview .notation{fill:currentColor}.result-preview .notation{font-size:14px}.result-preview .description{font-weight:400;opacity:.8}.result-preview .total{fill:currentColor;font-size:20px;font-weight:700}.result-preview .excluded{opacity:.4}.result-preview .divider{stroke:currentColor;stroke-opacity:.15}</style>
-    ${output.join("")}
+    ${matchingStyles}${output.join("")}
 </svg>`;
 }
 

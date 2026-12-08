@@ -23,6 +23,113 @@ const appearance = {
   showValues: true,
 };
 
+test("matching targets label each pair and keep ordinary weighted scores", () => {
+  const roll = new Roll("5d{10}>=6=10:2#2");
+  const svg = roll.present(new SvgPresenter(appearance));
+
+  assert.equal(roll.total, 9);
+  assert.equal((svg.match(/data-matching-sets="0:0"/g) ?? []).length, 2);
+  assert.equal((svg.match(/data-matching-sets="0:1"/g) ?? []).length, 2);
+  assert.equal((svg.match(/>Set A<\/text>/g) ?? []).length, 2);
+  assert.equal((svg.match(/>Set B<\/text>/g) ?? []).length, 2);
+  assert.match(
+    svg,
+    /<title>d\{10\}: 10; contribution 2; target-success; matching set A<\/title>/,
+  );
+  assert.match(
+    svg,
+    /<title>d\{10\}: 10; contribution 1; target-success<\/title>/,
+  );
+});
+
+test("letter labels span larger sets and start again in each pool", () => {
+  const svg = new Roll("81d{10}=10#3 + 3d{10}=10#3").present(
+    new SvgPresenter(appearance),
+  );
+  assert.equal((svg.match(/>Set A<\/text>/g) ?? []).length, 6);
+  assert.equal((svg.match(/>Set Z<\/text>/g) ?? []).length, 3);
+  assert.equal((svg.match(/>Set AA<\/text>/g) ?? []).length, 3);
+});
+
+test("matching highlights link only members of the same rendered set", () => {
+  const roll = new Roll("4d{10}=10#2");
+  const history = new RollHistory();
+  history.add(roll, roll);
+  const svg = history.present(new SvgPresenter(appearance));
+  const links = Array.from(
+    svg.matchAll(/data-matching-links="([^"]+)" role="group" tabindex="0"/g),
+    ([, link]) => link,
+  );
+  const counts = new Map(
+    links.map((link) => [link, links.filter((item) => item === link).length]),
+  );
+
+  assert.equal(links.length, 8);
+  assert.equal(counts.size, 4);
+  assert.deepEqual([...counts.values()], [2, 2, 2, 2]);
+  assert.equal((svg.match(/class="matching-set-outline"/g) ?? []).length, 8);
+  assert.match(svg, /stroke-dasharray:4 3/);
+  assert.match(svg, /:focus-visible,\[data-matching-active\]/);
+  assert.match(svg, /@media \(hover:hover\)/);
+
+  const ordinary = new Roll("d{10}=10#2").present(new SvgPresenter(appearance));
+  assert.doesNotMatch(
+    ordinary,
+    /data-matching-links=|class="matching-set-outline"|tabindex="0"/,
+  );
+});
+
+test("sorted group members carry their own matching metadata instead of tagging nested dice", () => {
+  const roll = new Roll("{d{10}, d{7}, d{10}}>=6=10:2#2sa");
+  const svg = roll.present(new SvgPresenter(appearance));
+  const members = svg.match(/<g class="group-member-result"[^>]*>/g) ?? [];
+
+  assert.equal(roll.total, 5);
+  assert.equal(members.length, 3);
+  assert.doesNotMatch(members[0]!, /data-matching-sets/);
+  assert.match(members[1]!, /data-matching-sets="0:0"/);
+  assert.match(members[2]!, /data-matching-sets="0:0"/);
+  assert.doesNotMatch(svg, /<g[^>]*data-die-type[^>]*data-matching-sets/);
+  assert.match(
+    svg,
+    /<title>Group member: 10; contribution 2; target-success; matching set A<\/title>/,
+  );
+});
+
+test("hiding modifier labels retains all set identities in tooltips and attributes", () => {
+  const roll = Roll.import({
+    notation: "d6>=5f<3:2#2",
+    rolls: [
+      [
+        {
+          value: 2,
+          calculationValue: -2,
+          flags: ["target-failure"],
+          matchingSets: [
+            { modifierIndex: 0, setIndex: 0, ruleIndex: 1, value: 1 },
+            { modifierIndex: 2, setIndex: 0, value: 6 },
+          ],
+        },
+      ],
+    ],
+  });
+  const visible = roll.present(new SvgPresenter(appearance));
+  const hidden = roll.present(
+    new SvgPresenter({ ...appearance, showModifierLabels: false }),
+  );
+
+  assert.match(visible, />Set A<\/text>/);
+  assert.match(visible, />Set B<\/text>/);
+  assert.doesNotMatch(hidden, />Set [A-Z]+<\/text>/);
+  for (const svg of [visible, hidden]) {
+    assert.match(svg, /data-matching-sets="0:0 2:0"/);
+    assert.match(
+      svg,
+      /<title>d6: 2; contribution -2; target-failure; matching set A; matching set B<\/title>/,
+    );
+  }
+});
+
 test("functions and mathematical parentheses expose their own matching delimiters", () => {
   const svg = new Roll("max(floor((d8+3)/2), (d4+1))").present(
     new SvgPresenter({ ...appearance, artwork: artwork }),
