@@ -82,7 +82,13 @@ type Token =
       excluded: boolean;
     }
   | { kind: "pool"; children: Token[]; result: PoolResult; excluded: boolean }
-  | { kind: "member"; children: Token[]; item: ScoredItem; excluded: boolean }
+  | {
+      kind: "member";
+      children: Token[];
+      item: ScoredItem;
+      matchingSets: ReturnType<typeof matchingSetAnnotations>;
+      excluded: boolean;
+    }
   | { kind: "description"; value: string; excluded: boolean }
   | {
       kind: "block";
@@ -102,6 +108,7 @@ type Token =
       readonly compact?: boolean;
       pool: PoolResult;
       roll: PoolResult["rolls"][number];
+      matchingSets: ReturnType<typeof matchingSetAnnotations>;
       excluded: boolean;
     };
 const escape = (value: string | number) =>
@@ -143,6 +150,55 @@ function markers(item: ScoredItem): string {
       `score ${item.calculationValue > 0 ? "+" : ""}${item.calculationValue}`,
     );
   return flags.join(" · ");
+}
+
+function matchingSetKey({
+  modifierIndex,
+  setIndex,
+}: results.MatchingSetMembership) {
+  return `${modifierIndex}:${setIndex}`;
+}
+
+function matchingSetLetters(
+  items: readonly ScoredItem[],
+): ReadonlyMap<string, string> {
+  const sets = new Map<string, results.MatchingSetMembership>();
+  for (const item of items) {
+    for (const membership of item.matchingSets ?? []) {
+      sets.set(matchingSetKey(membership), membership);
+    }
+  }
+
+  const ordered = Array.from(sets.values()).sort(
+    (a, b) => a.modifierIndex - b.modifierIndex || a.setIndex - b.setIndex,
+  );
+  return new Map(
+    ordered.map((set, index) => {
+      // Continue with AA, AB, etc. after Z.
+      let letters = "";
+      for (
+        let number = index + 1;
+        number > 0;
+        number = Math.floor((number - 1) / 26)
+      ) {
+        letters = String.fromCharCode(65 + ((number - 1) % 26)) + letters;
+      }
+      return [matchingSetKey(set), letters];
+    }),
+  );
+}
+
+function matchingSetAnnotations(
+  item: ScoredItem,
+  setLetters: ReadonlyMap<string, string>,
+) {
+  const keys = (item.matchingSets ?? []).map(matchingSetKey);
+  const letters = keys.map((key) => setLetters.get(key)!);
+  return {
+    labels: letters.map((letter) => `Set ${letter}`),
+    keys: keys.join(" "),
+    details: letters.map((letter) => `; matching set ${letter}`).join(""),
+  };
 }
 
 function calculatedSelections(owner: PoolResult | results.GroupResult) {
@@ -299,7 +355,8 @@ function expressionTokens(
           excluded,
         },
       ];
-    case "pool":
+    case "pool": {
+      const setLetters = matchingSetLetters(result.rolls);
       return [
         text("("),
         ...result.rolls.flatMap((roll, index): Token[] => [
@@ -308,18 +365,21 @@ function expressionTokens(
             kind: "die",
             pool: result,
             roll,
+            matchingSets: matchingSetAnnotations(roll, setLetters),
             excluded: excluded || !roll.useInTotal,
           },
         ]),
         text(")"),
       ];
+    }
     case "paren":
       return pair(visit(result.inner, excluded));
     case "function":
       return pair(join(result.args, ","), result.node.name);
     case "unary":
       return [text("−"), ...visit(result.operand, excluded, 3)];
-    case "group":
+    case "group": {
+      const setLetters = matchingSetLetters(result.members);
       return [
         text("{"),
         ...result.members.flatMap((member, index) => {
@@ -331,12 +391,14 @@ function expressionTokens(
               kind: "member" as const,
               children,
               item: member,
+              matchingSets: matchingSetAnnotations(member, setLetters),
               excluded: dropped,
             },
           ];
         }),
         text("}"),
       ];
+    }
     case "binary": {
       const op = String(result.node.op);
       const precedence =
@@ -701,7 +763,7 @@ export function renderSvg(
     }
     if (token.kind === "member") {
       const names = visibleIcons(token.item);
-      const memberLabel = showModifierLabels ? markers(token.item) : "";
+      const { matchingSets } = token;
       const reserve =
         names.length && position === "corner"
           ? Math.max(6, iconSize * 0.65 + 5)
@@ -751,11 +813,12 @@ export function renderSvg(
           x: icon.x + iconLeft,
         })),
       };
-      const labelLines = memberLabel
-        ? wrapDescription(
-            memberLabel,
-            (child.width * descriptionFont) / caption,
-          )
+      const labelLines = showModifierLabels
+        ? [markers(token.item), ...matchingSets.labels]
+            .filter(Boolean)
+            .flatMap((text) =>
+              wrapDescription(text, (child.width * descriptionFont) / caption),
+            )
         : [];
       const labelTop = child.height + icons.bottom + 4;
       const memberWidth = child.width + icons.padding * 2;
@@ -780,7 +843,8 @@ export function renderSvg(
             names.length && position === "corner"
               ? renderModifierCutout(id, icons.items, child.width, child.height)
               : "";
-          const details = `Group member: ${token.item.value}${mapped ? `; mapped by ${ast.nodeToNotation(mapped.node)} = ${mapped.value}` : ""}; contribution ${token.excluded ? 0 : token.item.calculationValue}; ${token.item.flags.join(", ")}`;
+          const flags = token.item.flags.join(", ");
+          const details = `Group member: ${token.item.value}${mapped ? `; mapped by ${ast.nodeToNotation(mapped.node)} = ${mapped.value}` : ""}; contribution ${token.excluded ? 0 : token.item.calculationValue}${flags ? `; ${flags}` : ""}${matchingSets.details}`;
           const annotation = labelLines
             .map((line, index) =>
               label(
@@ -794,7 +858,7 @@ export function renderSvg(
           // Paint the hit area first, outside the artwork mask, so empty space
           // inherits this title while later dice/icons keep their own tooltips.
           const hitArea = `<rect class="group-member-hit-area" x="${-icons.padding}" y="${-icons.top}" width="${memberWidth}" height="${memberHeight}" fill="transparent" stroke="none" pointer-events="all"/>${hoverOutline(-icons.padding, -icons.top, memberWidth, memberHeight)}`;
-          return `<g class="group-member-result${mapped && appearance.expandInlineRolls ? " mapped-group-member-result" : ""}" data-group-member="true"${mapped ? ` data-mapped-value="${mapped.value}"` : ""} data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}" transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}</g>`;
+          return `<g class="group-member-result${mapped && appearance.expandInlineRolls ? " mapped-group-member-result" : ""}" data-group-member="true"${mapped ? ` data-mapped-value="${mapped.value}"` : ""} data-flags="${escape(token.item.flags.join(" "))}" data-excluded="${token.excluded}"${matchingSets.keys ? ` data-matching-sets="${escape(matchingSets.keys)}"` : ""} transform="translate(${x + icons.padding} ${y + icons.top})"><title>${escape(details)}</title>${hitArea}${mask}<g class="group-member-artwork"${mask ? ` mask="url(#${id})"` : ""}>${child.paint(0, 0)}</g><g class="modifier-flags${token.excluded ? " excluded" : ""}">${icons.items.map((icon) => renderModifierIcon(icon, nextId())).join("")}</g>${annotation}</g>`;
         },
       };
     }
@@ -853,6 +917,13 @@ export function renderSvg(
       iconSize,
       position,
     );
+    const matchingSets = token.kind === "die" ? token.matchingSets : undefined;
+    const setLabels = showModifierLabels ? (matchingSets?.labels ?? []) : [];
+    const badges =
+      token.kind === "die" && showModifierLabels ? markers(token.roll) : "";
+    const labelHeight =
+      (showDiceLabels ? caption + 4 : 0) +
+      (badges ? caption + (showDiceLabels ? 6 : 4) : 0);
     const tokenWidth =
       token.kind === "die"
         ? size + icons.padding * 2
@@ -873,13 +944,8 @@ export function renderSvg(
             12 +
             icons.top +
             icons.bottom +
-            (showModifierLabels && markers(token.roll)
-              ? showDiceLabels
-                ? caption * 2 + 10
-                : caption + 4
-              : showDiceLabels
-                ? caption + 4
-                : 0)
+            labelHeight +
+            setLabels.length * (caption + 4)
           : font + 4,
       axis: token.kind === "die" ? size / 2 + icons.top : font / 2,
       paint: (x, y) => {
@@ -929,6 +995,7 @@ export function renderSvg(
             excluded: token.excluded,
             flags: die.flags.join(" "),
             ...(die.mapResult && { "mapped-value": die.mapResult.value }),
+            ...(matchingSets?.keys && { "matching-sets": matchingSets.keys }),
           })
             .map(([name, value]) => ` data-${name}="${escape(String(value))}"`)
             .join("");
@@ -944,7 +1011,7 @@ export function renderSvg(
           const body = template
             .replace(/^<svg\b[^>]*>/, "")
             .replace(/<\/svg>\s*$/, "");
-          const details = `d${pool.die.notation}: ${die.value}${die.mapResult ? `; mapped by ${ast.nodeToNotation(die.mapResult.node)} = ${die.mapResult.value}` : ""}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}`;
+          const details = `d${pool.die.notation}: ${die.value}${die.mapResult ? `; mapped by ${ast.nodeToNotation(die.mapResult.node)} = ${die.mapResult.value}` : ""}; contribution ${token.excluded ? 0 : die.calculationValue}${die.flags.length ? `; ${die.flags.join(", ")}` : ""}${die.initialValue !== die.value ? `; initial value ${die.initialValue}` : ""}${matchingSets?.details ?? ""}`;
           const maskId = nextId();
           const mask =
             icons.items.length && position === "corner"
@@ -975,8 +1042,7 @@ export function renderSvg(
                 `class="caption" text-anchor="middle" font-size="${caption}"`,
               ),
             );
-          const badges = markers(die);
-          if (showModifierLabels && badges)
+          if (badges) {
             content.push(
               label(
                 badges,
@@ -988,6 +1054,21 @@ export function renderSvg(
                 `class="badge" text-anchor="middle" font-size="${Math.max(8, Math.min(caption, size / (badges.length * 0.65)))}"`,
               ),
             );
+          }
+          for (const [index, setLabel] of setLabels.entries()) {
+            content.push(
+              label(
+                setLabel,
+                dieX + size / 2,
+                dieTop +
+                  size +
+                  icons.bottom +
+                  labelHeight +
+                  (index + 1) * (caption + 4),
+                `class="badge" text-anchor="middle" font-size="${Math.max(8, Math.min(caption, size / (setLabel.length * 0.65)))}"`,
+              ),
+            );
+          }
         }
         return `<g class="${token.excluded ? "excluded" : "included"}${token.kind === "text" && token.delimiter ? " math-delimiter" : ""}"${token.kind === "text" && token.delimiter ? ` data-delimiter="${token.delimiter}"` : ""}${data}>${content.join("")}</g>`;
       },

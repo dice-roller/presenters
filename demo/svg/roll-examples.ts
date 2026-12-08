@@ -23,6 +23,7 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
   { id: "keep", notation: "4d6kh3 + 2", seed: 1 },
   { id: "explode-reroll", notation: "d6! + d8r=1", seed: 21 },
   { id: "targets", notation: "4d10>=8=10:2f=1", seed: 10 },
+  { id: "matching-targets", notation: "6d10>=6=10:2#2", seed: 101 },
   { id: "criticals", notation: "2d20cs=20cf=1", seed: 80 },
   {
     id: "descriptions",
