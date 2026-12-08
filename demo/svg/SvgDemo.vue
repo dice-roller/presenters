@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import DemoNav from "../DemoNav.vue";
 import { diceArtwork } from "./dice-artwork.js";
 import {
@@ -100,6 +100,28 @@ const preview = computed(() => history.present(presenter.value));
 const decisionPreview = computed(() =>
   decisionHistory.present(presenter.value),
 );
+
+let tappedMatch: Element | null = null;
+function toggleMatchingSet(event: MouseEvent) {
+  const isTouch =
+    (event instanceof PointerEvent && event.pointerType === "touch") ||
+    matchMedia("(hover: none)").matches;
+  const item =
+    isTouch && event.target instanceof Element
+      ? event.target.closest("svg.result-preview [data-matching-links]")
+      : null;
+  const isSameSet =
+    item !== null &&
+    tappedMatch?.getAttribute("data-matching-links") ===
+      item.getAttribute("data-matching-links");
+
+  tappedMatch?.removeAttribute("data-matching-active");
+  tappedMatch = isSameSet ? null : item;
+  tappedMatch?.setAttribute("data-matching-active", "");
+}
+onMounted(() => document.addEventListener("click", toggleMatchingSet));
+onUnmounted(() => document.removeEventListener("click", toggleMatchingSet));
+
 // Serialise result trees directly: Roll.toJSON() also calculates extrema.
 const resultTrees = examples.map(({ id, data, roll }) => ({
   id,
@@ -376,6 +398,10 @@ const modifierLegend = [
         that part of the result. Only the most specific region is highlighted.
         Hover a function name or mathematical parenthesis to highlight its
         matching pair.
+      </p>
+      <p>
+        Hover, focus, or tap a die labelled Set A or Set B to highlight its
+        matching set.
       </p>
       <div
         class="preview-output"

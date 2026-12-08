@@ -51,6 +51,34 @@ test("letter labels span larger sets and start again in each pool", () => {
   assert.equal((svg.match(/>Set AA<\/text>/g) ?? []).length, 3);
 });
 
+test("matching highlights link only members of the same rendered set", () => {
+  const roll = new Roll("4d{10}=10#2");
+  const history = new RollHistory();
+  history.add(roll, roll);
+  const svg = history.present(new SvgPresenter(appearance));
+  const links = Array.from(
+    svg.matchAll(/data-matching-links="([^"]+)" role="group" tabindex="0"/g),
+    ([, link]) => link,
+  );
+  const counts = new Map(
+    links.map((link) => [link, links.filter((item) => item === link).length]),
+  );
+
+  assert.equal(links.length, 8);
+  assert.equal(counts.size, 4);
+  assert.deepEqual([...counts.values()], [2, 2, 2, 2]);
+  assert.equal((svg.match(/class="matching-set-outline"/g) ?? []).length, 8);
+  assert.match(svg, /stroke-dasharray:4 3/);
+  assert.match(svg, /:focus-visible,\[data-matching-active\]/);
+  assert.match(svg, /@media \(hover:hover\)/);
+
+  const ordinary = new Roll("d{10}=10#2").present(new SvgPresenter(appearance));
+  assert.doesNotMatch(
+    ordinary,
+    /data-matching-links=|class="matching-set-outline"|tabindex="0"/,
+  );
+});
+
 test("sorted group members carry their own matching metadata instead of tagging nested dice", () => {
   const roll = new Roll("{d{10}, d{7}, d{10}}>=6=10:2#2sa");
   const svg = roll.present(new SvgPresenter(appearance));

@@ -212,6 +212,13 @@ modifier within a given owner.
 `showModifierLabels: false` hides the visible set labels. Tooltips and the
 attribute remain available. Matching targets require roller 6.0.0-beta.14 or later.
 
+In inline SVG, hovering or focusing a matching die or group member outlines
+its set with a dashed stroke. The set highlight is separate from the solid pool
+hover outline. Set `--matching-set-highlight-color` to customise its colour.
+For touch layouts, a host page can toggle `data-matching-active` on the tapped
+item, as the SVG demo does. The presenter emits the highlighting styles with
+the SVG.
+
 ## Selecting dice pools
 
 Every pool has a `g.dice-pool-result` wrapper with `data-pool="true"`.
