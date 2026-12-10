@@ -42,6 +42,73 @@ test("matching targets label each pair and keep ordinary weighted scores", () =>
   );
 });
 
+test("matching criticals label complete sets and retain ordinary die values", () => {
+  const roll = new Roll("3d{10}cs#2 + 4d{1}cf#3");
+  const svg = roll.present(new SvgPresenter(appearance));
+
+  assert.equal(roll.total, 34);
+  assert.equal((svg.match(/data-matching-sets="0:0"/g) ?? []).length, 5);
+  assert.equal((svg.match(/>Set A<\/text>/g) ?? []).length, 5);
+  assert.match(
+    svg,
+    /<title>d\{10\}: 10; contribution 10; critical-success; matching set A<\/title>/,
+  );
+  assert.match(
+    svg,
+    /<title>d\{1\}: 1; contribution 1; critical-failure; matching set A<\/title>/,
+  );
+  assert.match(svg, /<title>d\{10\}: 10; contribution 10<\/title>/);
+  assert.match(svg, /<title>d\{1\}: 1; contribution 1<\/title>/);
+});
+
+test("overlapping Target and critical sets link every direct member", () => {
+  const svg = new Roll("7d{10}=10:2#3cs#2cf#4").present(
+    new SvgPresenter(appearance),
+  );
+  const items = Array.from(
+    svg.matchAll(
+      /data-matching-sets="([^"]+)" data-matching-links="([^"]+)" role="group" tabindex="0"/g,
+    ),
+    ([, memberships, links]) => ({ memberships, links: links!.split(" ") }),
+  );
+
+  assert.deepEqual(
+    items.map(({ memberships }) => memberships),
+    [
+      "0:0 1:0 2:0",
+      "0:0 1:0 2:0",
+      "0:0 1:1 2:0",
+      "0:1 1:1 2:0",
+      "0:1 1:2",
+      "0:1 1:2",
+    ],
+  );
+  assert.match(svg, /matching set A; matching set C; matching set F<\/title>/);
+  assert.match(svg, /matching set B; matching set D; matching set F<\/title>/);
+
+  const hoveredLinks = items[2]!.links;
+  assert.equal(hoveredLinks.length, 3);
+  const highlighted = items.flatMap(({ links }, index) =>
+    links.some((link) => hoveredLinks.includes(link)) ? [index] : [],
+  );
+  assert.deepEqual(highlighted, [0, 1, 2, 3]);
+
+  for (const link of hoveredLinks) {
+    const selector = `[data-matching-links~="${link}"]`;
+    const outline = `${selector} > .matching-set-outline`;
+    assert.ok(
+      svg.includes(
+        `:has(${selector}:is(:focus-visible,[data-matching-active])) ${outline}`,
+      ),
+    );
+    assert.ok(
+      svg.includes(
+        `:has(${selector}:hover):not(:has(${selector}:hover [data-matching-links]:hover)) ${outline}`,
+      ),
+    );
+  }
+});
+
 test("letter labels span larger sets and start again in each pool", () => {
   const svg = new Roll("81d{10}=10#3 + 3d{10}=10#3").present(
     new SvgPresenter(appearance),

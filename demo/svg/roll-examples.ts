@@ -27,6 +27,11 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
   { id: "two-matching-sets", notation: "8d10>=6=10:2#2", seed: 694 },
   { id: "criticals", notation: "2d20cs=20cf=1", seed: 80 },
   {
+    id: "overlapping-matching-sets",
+    notation: "7d{10}=10:2#3cs#2cf#4",
+    seed: 1,
+  },
+  {
     id: "descriptions",
     notation:
       '{d12 "Weapon damage", d20 // Alternative\n}kh1 "Keep the higher result"',
