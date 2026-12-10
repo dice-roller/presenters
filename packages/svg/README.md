@@ -199,8 +199,8 @@ in the metadata when `showValues` is false; that option only hides visible text.
 
 When a roll records matching sets, the presenter shows **Set A**, **Set B**,
 and so on below the items in each set. Letters are assigned within the owning
-pool or group in modifier and set order. The tooltip includes the matching set's
-letter alongside the item's usual score and flags.
+pool or group in modifier and set order. The tooltip lists every matching set
+alongside the item's usual score and flags.
 
 Both dice and group members expose the same identities through
 `data-matching-sets`. This attribute contains space-separated, zero-based
@@ -210,11 +210,14 @@ because different owners can reuse the same indexes. For example,
 modifier within a given owner.
 
 `showModifierLabels: false` hides the visible set labels. Tooltips and the
-attribute remain available. Matching targets require roller 6.0.0-beta.14 or later.
+attribute remain available. Matching targets require RPG Dice Roller
+6.0.0-beta.14 or later. Matching critical successes and failures require
+6.0.0-beta.15 or later.
 
-In inline SVG, hovering or focusing a matching die or group member outlines
-its set with a dashed stroke. The set highlight is separate from the solid pool
-hover outline. Set `--matching-set-highlight-color` to customise its colour.
+In inline SVG, hovering or focusing a matching die or group member draws a
+dashed outline around every member of each set that contains the active item.
+For example, if a die belongs to Set A and Set B, both sets highlight.
+Set `--matching-set-highlight-color` to customise the dashed outline colour.
 For touch layouts, a host page can toggle `data-matching-active` on the tapped
 item, as the SVG demo does. The presenter emits the highlighting styles with
 the SVG.

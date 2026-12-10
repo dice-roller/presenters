@@ -400,8 +400,8 @@ const modifierLegend = [
         matching pair.
       </p>
       <p>
-        Hover, focus, or tap a die labelled Set A or Set B to highlight its
-        matching set.
+        Hover, focus, or tap a die with a set label to highlight the members of
+        every set it belongs to.
       </p>
       <div
         class="preview-output"
