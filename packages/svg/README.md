@@ -212,7 +212,10 @@ modifier within a given owner.
 `showModifierLabels: false` hides the visible set labels. Tooltips and the
 attribute remain available. Matching targets require RPG Dice Roller
 6.0.0-beta.14 or later. Matching critical successes and failures require
-6.0.0-beta.15 or later.
+6.0.0-beta.15 or later. Matching-set explosions require 6.0.0-beta.17 or
+later. For example, `6d6!>=4#>=4` labels each set that triggers an explosion,
+including sets formed by newly rolled dice. With `2d6!!p#2`, a compounded
+die can show several set labels if its descendants triggered further explosions.
 
 In inline SVG, hovering or focusing a matching die or group member draws a
 dashed outline around every member of each set that contains the active item.

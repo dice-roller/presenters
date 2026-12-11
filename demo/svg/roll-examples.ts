@@ -25,6 +25,12 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
   { id: "targets", notation: "4d10>=8=10:2f=1", seed: 10 },
   { id: "matching-targets", notation: "6d10>=6=10:2#2", seed: 101 },
   { id: "two-matching-sets", notation: "8d10>=6=10:2#2", seed: 694 },
+  { id: "matching-set-explosions", notation: "6d6!>=4#>=4", seed: 53 },
+  {
+    id: "compound-matching-set-explosions",
+    notation: "2d6!!p#2",
+    seed: 1475,
+  },
   { id: "criticals", notation: "2d20cs=20cf=1", seed: 80 },
   {
     id: "overlapping-matching-sets",

@@ -23,6 +23,20 @@ const appearance = {
   showValues: true,
 };
 
+function rollWithFaces(notation: string, values: readonly number[]) {
+  const faces = values.values();
+  return new Roll(notation, {
+    drawDie: {
+      drawMode: "sync",
+      callback: () => {
+        const next = faces.next();
+        assert.ok(!next.done, "unexpected extra draw");
+        return next.value;
+      },
+    },
+  });
+}
+
 test("matching targets label each pair and keep ordinary weighted scores", () => {
   const roll = new Roll("5d{10}>=6=10:2#2");
   const svg = roll.present(new SvgPresenter(appearance));
@@ -59,6 +73,56 @@ test("matching criticals label complete sets and retain ordinary die values", ()
   );
   assert.match(svg, /<title>d\{10\}: 10; contribution 10<\/title>/);
   assert.match(svg, /<title>d\{1\}: 1; contribution 1<\/title>/);
+});
+
+test("matching explosions link the triggering dice for each generation", () => {
+  const roll = rollWithFaces(
+    "6d6!>=4#>=4",
+    [6, 4, 6, 3, 4, 2, 5, 1, 3, 5, 2, 4],
+  );
+  const svg = roll.present(new SvgPresenter(appearance));
+  const matches = [
+    ...svg.matchAll(
+      /data-matching-sets="([^"]+)" data-matching-links="([^"]+)" role="group" tabindex="0"/g,
+    ),
+  ];
+
+  assert.equal(roll.total, 7);
+  assert.deepEqual(
+    matches.map(([, membership]) => membership),
+    ["0:0", "0:2", "0:1", "0:0", "0:1", "0:2"],
+  );
+  assert.equal(matches[1]![2], matches[5]![2]);
+  assert.notEqual(matches[0]![2], matches[1]![2]);
+  assert.equal((svg.match(/>Set C<\/text>/g) ?? []).length, 2);
+  assert.match(
+    svg,
+    /<title>d6: 5; contribution 1; explode, target-success; matching set C<\/title>/,
+  );
+  assert.match(svg, /<title>d6: 4; contribution 1; target-success<\/title>/);
+});
+
+test("compound penetrating explosions show every matching set on each root", () => {
+  const roll = rollWithFaces("2d6!!p#2", [6, 6, 6, 6, 4, 2]);
+  const svg = roll.present(new SvgPresenter(appearance));
+  const links = Array.from(
+    svg.matchAll(
+      /data-matching-sets="0:0 0:1" data-matching-links="([^"]+)" role="group" tabindex="0"/g,
+    ),
+    ([, link]) => link,
+  );
+
+  assert.equal(roll.total, 26);
+  assert.equal(links.length, 2);
+  assert.equal(links[0], links[1]);
+  assert.equal(links[0]?.split(" ").length, 2);
+  for (const value of [14, 12]) {
+    assert.ok(
+      svg.includes(
+        `<title>d6: ${value}; contribution ${value}; explode, compound, penetrate; initial value 6; matching set A; matching set B</title>`,
+      ),
+    );
+  }
 });
 
 test("overlapping Target and critical sets link every direct member", () => {

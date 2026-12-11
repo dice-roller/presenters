@@ -251,6 +251,8 @@ test("seeded examples exercise actual modifier outcomes rather than preassigned 
     compound: ["compound"],
     penetrate: ["penetrate"],
     "compound-penetrate": ["compound", "penetrate"],
+    "matching-set-explosions": ["explode", "target-success"],
+    "compound-matching-set-explosions": ["explode", "compound", "penetrate"],
     unique: ["unique"],
     "unique-once": ["unique-once"],
     "reroll-once": ["re-roll-once"],
