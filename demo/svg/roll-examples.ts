@@ -31,6 +31,8 @@ export const rollExampleDefinitions: readonly RollExampleDefinition[] = [
     notation: "2d6!!p#2",
     seed: 1475,
   },
+  { id: "matching-set-rerolls", notation: "6d6r2>=1#", seed: 24 },
+  { id: "branching-matching-set-rerolls", notation: "4d6ro:2#2", seed: 9 },
   { id: "criticals", notation: "2d20cs=20cf=1", seed: 80 },
   {
     id: "overlapping-matching-sets",

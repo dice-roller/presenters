@@ -75,6 +75,15 @@ test("matching criticals label complete sets and retain ordinary die values", ()
   assert.match(svg, /<title>d\{1\}: 1; contribution 1<\/title>/);
 });
 
+function matchingItems(svg: string) {
+  return Array.from(
+    svg.matchAll(
+      /data-matching-sets="([^"]+)" data-matching-links="([^"]+)" role="group" tabindex="0"/g,
+    ),
+    ([, memberships, links]) => ({ memberships, links: links!.split(" ") }),
+  );
+}
+
 test("matching explosions link the triggering dice for each generation", () => {
   const roll = rollWithFaces(
     "6d6!>=4#>=4",
@@ -125,16 +134,85 @@ test("compound penetrating explosions show every matching set on each root", () 
   }
 });
 
+test("matching re-rolls link only descendants sharing a triggering set", () => {
+  const roll = rollWithFaces("6d6r>=1#", [1, 2, 1, 3, 2, 4, 5, 6, 3, 5, 2, 4]);
+  const svg = roll.present(new SvgPresenter(appearance));
+  const items = matchingItems(svg);
+  assert.equal(roll.total, 22);
+  assert.deepEqual(
+    items.map((item) => item.memberships),
+    ["0:0 0:2", "0:1", "0:0", "0:1 0:2"],
+  );
+  const [a, c] = items[0]!.links;
+  const [b] = items[1]!.links;
+  assert.equal(new Set([a, b, c]).size, 3);
+  assert.deepEqual(
+    items.map((item) => item.links),
+    [[a, c], [b], [a], [b, c]],
+  );
+  for (const set of ["A", "B", "C"]) {
+    assert.equal(svg.split(`>Set ${set}</text>`).length - 1, 2);
+  }
+  assert.ok(
+    svg.includes(
+      "<title>d6: 2; contribution 2; re-roll; initial value 1; matching set A; matching set C</title>",
+    ),
+  );
+  assert.ok(
+    svg.includes(
+      "<title>d6: 4; contribution 4; re-roll; initial value 2; matching set B; matching set C</title>",
+    ),
+  );
+  assert.ok(svg.includes("<title>d6: 4; contribution 4</title>"));
+});
+
+test("all children of a re-rolled pair inherit its highlight, including with hidden labels", () => {
+  const roll = rollWithFaces("4d6ro:2#2", [1, 3, 1, 2, 4, 5, 2, 6]);
+  assert.equal(roll.total, 22);
+  for (const showModifierLabels of [true, false]) {
+    const svg = roll.present(
+      new SvgPresenter({ ...appearance, showModifierLabels }),
+    );
+    const items = matchingItems(svg);
+    assert.deepEqual(
+      items.map((item) => item.memberships),
+      Array(4).fill("0:0"),
+    );
+    assert.equal(new Set(items.flatMap((item) => item.links)).size, 1);
+    assert.equal(
+      (svg.match(/>Set A<\/text>/g) ?? []).length,
+      showModifierLabels ? 4 : 0,
+    );
+    for (const value of [4, 5, 2, 6]) {
+      assert.ok(
+        svg.includes(
+          `<title>d6: ${value}; contribution ${value}; re-roll-once; matching set A</title>`,
+        ),
+      );
+    }
+    assert.ok(svg.includes("<title>d6: 2; contribution 2</title>"));
+  }
+});
+
+test("re-rolling matching explosion triggers preserves both modifiers' labels", () => {
+  const roll = rollWithFaces("2d6!1#ro=6#2", [6, 6, 2, 3, 4, 5]);
+  const svg = roll.present(new SvgPresenter(appearance));
+  assert.deepEqual(
+    matchingItems(svg).map((item) => item.memberships),
+    ["0:0 1:0", "0:0 1:0"],
+  );
+  assert.ok(
+    svg.includes(
+      "<title>d6: 4; contribution 4; explode, re-roll-once; initial value 6; matching set A; matching set B</title>",
+    ),
+  );
+});
+
 test("overlapping Target and critical sets link every direct member", () => {
   const svg = new Roll("7d{10}=10:2#3cs#2cf#4").present(
     new SvgPresenter(appearance),
   );
-  const items = Array.from(
-    svg.matchAll(
-      /data-matching-sets="([^"]+)" data-matching-links="([^"]+)" role="group" tabindex="0"/g,
-    ),
-    ([, memberships, links]) => ({ memberships, links: links!.split(" ") }),
-  );
+  const items = matchingItems(svg);
 
   assert.deepEqual(
     items.map(({ memberships }) => memberships),
