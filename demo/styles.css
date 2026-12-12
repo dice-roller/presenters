@@ -162,6 +162,7 @@ pre {
     --modifier-re-roll-color: var(--modifier-icon-color, #77cbb0);
     --modifier-unique-color: var(--modifier-icon-color, #e89bc6);
     --modifier-min-color: var(--modifier-icon-color, #92bbed);
+    --modifier-map-color: var(--modifier-icon-color, #bc9aea);
     --modifier-max-color: var(--modifier-icon-color, #e5c174);
     --modifier-target-success-color: var(--modifier-icon-color, #85d0a1);
     --modifier-target-failure-color: var(--modifier-icon-color, #ed9da7);
