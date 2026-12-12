@@ -217,6 +217,11 @@ later. For example, `6d6!>=4#>=4` labels each set that triggers an explosion,
 including sets formed by newly rolled dice. With `2d6!!p#2`, a compounded
 die can show several set labels if its descendants triggered further explosions.
 
+Matching-set re-rolls require RPG Dice Roller 6.0.0-beta.18 or later. Each
+replacement inherits its parent's set labels. With `6d6r2>=1#`, a die can
+belong to both its original set and a later set formed by the replacements.
+With `4d6ro:2#2`, a pair of ones produces four dice that all highlight together.
+
 In inline SVG, hovering or focusing a matching die or group member draws a
 dashed outline around every member of each set that contains the active item.
 For example, if a die belongs to Set A and Set B, both sets highlight.
